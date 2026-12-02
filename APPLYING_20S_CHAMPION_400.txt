@@ -1,0 +1,71 @@
+QUACKLE OPPONENT INFERENCE VS 20-SECOND CHAMPIONSHIP PLAYER (400 GAMES)
+=========================================================================
+
+PURPOSE
+-------
+This tournament compares the Inferring Player with Quackle's Twenty Second
+Championship Player. The default run is Experiment A: both players use the
+same fixed 100 iterations per candidate. Opponent-rack inference is enabled
+only for the Inferring Player.
+
+The default is 400 games = 200 paired seed blocks. Each adjacent pair uses
+the same seed, with the starting player reversed. The summary reports game
+results, paired-block outcomes, a paired-block confidence interval, and an
+exact paired sign-test p-value.
+
+STATISTICAL LIMITATION
+---------------------
+400 games is a screening experiment, not a guarantee of conclusive evidence.
+Based on the original 630-game pilot's variability, 400 games is reasonably
+powered only for a relatively large advantage (roughly 14-15 score points
+per game or around a 60% paired-block win probability). It is not adequately
+powered for a small edge such as 55% vs 50%, or a 10-point mean score
+difference. If the result is not significant, do not conclude the players are
+equal; the test may simply be underpowered.
+
+This comparison tests the complete Inferring Player against the 20-second
+Championship Player. It does not isolate the causal contribution of rack
+inference from any other differences in the Inferring Player implementation.
+For that, also compare against an otherwise identical non-inference player.
+
+FILES TO REPLACE
+----------------
+Replace only:
+  test/opponentmodel_tournament.cpp
+
+This update assumes Quackle Opponent Inference Revision 2 is already applied
+and the opponentmodel_tournament target already exists in test/CMakeLists.txt.
+
+BUILD (WINDOWS COMMAND PROMPT)
+------------------------------
+From the Quackle source root:
+
+  cmake --build quacker\build --config Release --target opponentmodel_tournament --parallel 2
+  ctest --test-dir quacker\build\libquackle -C Release --output-on-failure
+
+The second command runs the existing unit test suite.
+
+RUN THE 400-GAME EXPERIMENT
+---------------------------
+  quacker\build\test\Release\opponentmodel_tournament.exe --experiment=A --opponent=twentysecond --games=400 --iterations=100 --threads=1 --seed=20261201 --data-dir=data --likelihood=softmax --samples=2048 --inference-ms=1000 --temperature=12 --csv=inference_vs_20s_champion_400.csv
+
+OPTIONAL SMOKE TEST (NOT STRENGTH EVIDENCE)
+-------------------------------------------
+  quacker\build\test\Release\opponentmodel_tournament.exe --experiment=A --quick-check --games=2 --iterations=1 --threads=1 --seed=20261201 --data-dir=data --opponent=twentysecond --csv=quick_check_20s.csv
+
+NOTES
+-----
+- Keep data\lexica\nwl23.dawg and data\lexica\nwl23.gaddag; this update does
+  not change lexicon data.
+- Each paired seed block is two games, so regular game counts must be even.
+- The program permits exploratory runs of 100 or more games; the default is
+  400. A run below 400 prints an exploratory-pilot warning.
+- Experiment B can be selected explicitly, but it is a real time-budget run
+  and will take substantially longer. The recommended screening comparison
+  is Experiment A as shown above.
+
+VALIDATION
+----------
+This package is based on the previously tested 400-game sample-size update.
+The source changes here are limited to the default experiment, default
+opponent, and output filename. Rebuild on the Windows project before running.

@@ -1,0 +1,15 @@
+Quackle tournament DAWG-only fallback fix
+
+1. Close Quackle and any running tournament process.
+2. Extract this ZIP into the Quackle project root (the folder containing
+   CMakeLists.txt, data, quacker, and test). Allow it to replace:
+       test\opponentmodel_tournament.cpp
+3. Rebuild the tournament executable from the project root:
+       cmake --build quacker\build --config Release --target opponentmodel_tournament --parallel 2
+4. Confirm the program reports that it is using DAWG-only move generation:
+       quacker\build\test\Release\opponentmodel_tournament.exe --experiment=A --games=630 --iterations=100 --threads=1 --seed=20261201 --data-dir=data --csv=opponent_tournament_A.csv
+
+This change does not replace the dictionary. It keeps the existing nwl23.dawg
+and allows Quackle's slower DAWG-only move-generation fallback when the
+optional nwl23.gaddag file is absent. The tournament has not yet been run or
+validated just by applying this source change.

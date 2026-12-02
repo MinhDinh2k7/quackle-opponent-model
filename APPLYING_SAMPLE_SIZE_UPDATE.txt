@@ -1,0 +1,77 @@
+QUACKLE TOURNAMENT SAMPLE-SIZE UPDATE
+====================================
+
+Purpose
+-------
+This update changes only test/opponentmodel_tournament.cpp. It changes the
+regular tournament default from 630 to 400 games, lowers the regular minimum
+to 100 games (still requiring an even number), retains --quick-check for
+2-game smoke tests, and reports paired-block statistics and sample-size
+planning estimates.
+
+Important statistical interpretation
+-------------------------------------
+A paired seed block is two games using the same seed with opposite starting
+players. The matched block, not each individual game, is the independent
+experimental unit for the paired comparison.
+
+The previous 630-game experiment contained 315 paired blocks. Its paired
+block mean score-difference standard deviation was approximately 71.46
+points/game. Using that pilot variability, a normal-approximation planning
+calculation (two-sided alpha 0.05, 80% power) gives approximately:
+
+  Target score difference       Approximate games
+  +/-5 points/game              3,208
+  +/-10 points/game               802
+  +/-15 points/game               358
+  +/-20 points/game               202
+
+A separate approximate calculation for paired-block win probability gives:
+
+  Detect paired win probability   Approximate games
+  55% vs 50%                      1,566
+  60% vs 50%                        388
+  65% vs 50%                        170
+
+The new 400-game default is therefore a screening experiment for relatively
+large improvements (about 14-15 mean score points/game, or approximately a
+60% paired-block win rate). It is NOT adequately powered to establish a
+small edge such as 55% vs 50%, and is not enough to reliably detect a 10-point
+mean score difference. The old 630-game result had a +2.31 point observed
+mean and a paired exact sign-test p-value of 0.5348; this is not evidence of
+an established advantage. Reducing the number of games cannot make a weak
+signal more reliable.
+
+The executable prints a paired-block confidence interval, a rough detectable
+effect estimate, and updated planning estimates based on the variance observed
+in the current run. These are normal-approximation planning figures, not a
+substitute for a pre-registered sample size or a guarantee of power.
+
+Install
+-------
+1. Extract this ZIP into the root of the existing Quackle source tree.
+2. Allow it to replace test/opponentmodel_tournament.cpp.
+3. Rebuild the tournament target from the project root:
+
+   cmake --build quacker\build --config Release --target opponentmodel_tournament --parallel 2
+
+4. Verify the new defaults:
+
+   quacker\build\test\Release\opponentmodel_tournament.exe --help
+
+The help should show --games=400 and minimum 100.
+
+Recommended screening run against Championship Player
+-----------------------------------------------------
+
+   quacker\build\test\Release\opponentmodel_tournament.exe --experiment=A --opponent=championship --games=400 --iterations=100 --threads=1 --seed=20261201 --data-dir=data --likelihood=softmax --temperature=12 --csv=championship_softmax_A_400.csv
+
+Use an even number of games. Each pair uses the same seed with opposite
+starting players. Do not use --quick-check for strength measurements.
+
+The regular minimum of 100 games is intended only for exploratory pilots;
+the program prints a warning below 400 games. For a confirmatory comparison,
+choose the final sample size before starting and base it on the effect size
+that matters for the project. For example, the old pilot suggests about 802
+games for a 10-point mean score difference or about 1,566 games for a 55%
+paired-block win probability.

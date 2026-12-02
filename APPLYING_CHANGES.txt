@@ -1,0 +1,48 @@
+QUACKLE OPPONENT-INFERENCE CHANGES
+
+Apply
+-----
+Extract this ZIP into the root of your Quackle source tree, preserving the
+relative paths. Allow it to overwrite the existing files. The ZIP contains
+complete replacement files, not partial snippets.
+
+Files included
+--------------
+CMakeLists.txt                 Register opponentmodel.cpp/.h in libquackle
+bogowinplayer.cpp              Run inference before simulation
+computerplayer.cpp/.h          Add history-aware player setup
+computerplayercollection.cpp   Register the selectable Inferring Player
+game.cpp                       Pass the complete game history to the player
+opponentmodel.cpp/.h           Infer the posterior distribution over opponent leaves
+resolvent.cpp                  Forward history to the delegated player
+sim.cpp/.h                     Sample a posterior leave independently per simulation
+                               iteration while preserving the original random-rack path
+
+Behavior and scope
+------------------
+The existing Static, Endgame, Championship, and other player options remain.
+The new Inferring Player is added as a separate option. It uses the source
+project's existing InferringPlayer class and m_parameters.inferring flag.
+
+Inference implements a simplified deterministic likelihood: a candidate leave
+is retained when the observed placement is the static best move from the
+reconstructed rack. Candidate prior weights come from Quackle's Enumerator
+probabilities, then are normalized as a posterior. The posterior is sampled
+per simulation iteration. Only two-player placement turns are modeled; pass,
+exchange, challenged phony, and unsupported cases use the baseline behavior.
+
+To bound move-generation cost, candidate sets larger than 5,000 leaves fall
+back to the original uniform rack sampler. Thus this is a bounded first
+implementation, not exhaustive inference on every opponent move.
+
+Validation performed
+--------------------
+- Configured the root CMake project in Release mode.
+- Built target libquackle successfully.
+- Rebuilt libquackle with -Wall -Wextra successfully; the warnings shown were
+  pre-existing warnings in board.cpp and generator.cpp, not in changed files.
+- Full GUI configuration was attempted but cannot complete in this environment
+  because Qt6 development files (Qt6Config.cmake) are not installed.
+- No claim is made that the full Quackle.exe or end-to-end self-play has been
+  run here. Please run the project's regression suite and a seeded AI-vs-AI
+  match on the target machine after installing Qt.

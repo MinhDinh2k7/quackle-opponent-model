@@ -1,0 +1,55 @@
+Quackle improved opponent-model implementation
+
+APPLYING THE FILES
+1. Back up your current Quackle source folder.
+2. Extract this ZIP into the folder containing the root CMakeLists.txt. Allow the 12 existing files to be overwritten. The two files under test/ are new.
+3. Build the engine and run its unit test. Then build the Qt-enabled Quackle project to build the tournament executable.
+
+Alternatively, use the unified patch from the companion download. From the source root: 
+  patch -p1 < Quackle_Improved_Opponent_Model.patch
+The patch was applied to a clean copy of the uploaded archive and reproduced all 14 files byte-for-byte.
+
+FILES MODIFIED/CREATED
+Modified: CMakeLists.txt; bogowinplayer.cpp; bogowinplayer.h; computerplayer.cpp; computerplayer.h; game.h; opponentmodel.cpp; opponentmodel.h; resolvent.cpp; sim.cpp; sim.h; test/CMakeLists.txt.
+Created: test/opponentmodel_test.cpp; test/opponentmodel_tournament.cpp.
+
+IMPLEMENTATION NOTES
+- The 5,000-leaf exhaustive cutoff is removed. The model draws bounded Monte Carlo leave samples from the unseen-tile hypergeometric prior and aggregates repeated racks as prior mass. The posterior is approximate, not an exhaustive enumeration.
+- The default soft likelihood is a normalized softmax choice probability over the static candidate list. BinaryStaticBest remains selectable. The softmax is a tractable noisy-choice proxy for SmartBogowin's simulation-based move selection; it does not rerun full SmartBogowin simulations for each hypothetical rack.
+- Regular exchanges condition on the known returned letters and infer the retained leave from the unseen pool. Returned exchange tiles are not eligible for the replacement-rack draw in the simulation. No calibrated behavioral likelihood is claimed for the decision to exchange. Passes and challenged/invalid plays use a full-rack prior because they reveal no usable played-tile subset. BlindExchange falls back to the original random-rack method because the returned tile identities are unavailable.
+- Dynamic rack length uses the actual rack length when available and GamePosition::tilesOnRack() when rack contents are hidden. Blank tiles use Quackle's encoded tile representation.
+- Inference checks both cancellation and a wall-clock budget. If evaluation is cancelled or its deadline expires, it discards the incomplete posterior instead of renormalizing a truncated candidate prefix.
+- Simulation chooses posterior leaves by probability-weighted sampling. A stable base random seed is propagated through Resolvent delegates and derived per-turn/per-playahead streams.
+- Diagnostics include attempts, successes, fallbacks, samples drawn, unique/evaluated candidates, elapsed inference time, budget/cancellation counts, uninformative observations, and actual-leave posterior mass/top-1 hits in self-play (where internal racks are known).
+
+TESTS AND VERIFICATION
+- Root CMake Release build: passed.
+- opponentmodel_unit_test: passed (1/1). It checks normalized posterior weights, impossible tile multiplicity, reduced rack sizes, deterministic RNG reseeding, and blank-tile rack reconstruction.
+- Tournament source: passed C++ syntax-only compilation against Quackle headers.
+- Full Qt application/test build: not verified because Qt6Config.cmake / Qt 6 development files were unavailable in the environment. The tournament executable therefore has not been linked or run here.
+- No tournament results are claimed; you must run the experiment in your Qt-enabled build environment.
+
+CONTROLLED EXPERIMENT RUNNER
+The new opponentmodel_tournament target is added to test/CMakeLists.txt and is built by the parent quacker CMake project. By default it runs 630 games for each of Experiment A and B (1,260 games total). Adjacent games form a block: they use the same game seed and swap the starting player. Pair-block significance is a two-sided exact binomial sign test over non-tied blocks. Individual-game win rate counts a draw as 0.5; score difference also includes a 95% normal confidence interval.
+
+Build from the source root (Qt 6 development files required):
+  cmake -S quacker -B build -DCMAKE_BUILD_TYPE=Release -DQT_VERSION=6
+  cmake --build build --target opponentmodel_tournament --config Release
+
+Run from the source root (data directory path may need adjusting):
+  ./build/test/opponentmodel_tournament --experiment=both --games=630 --threads=1 --iterations=100 --seed=20261201 --data-dir=data --csv=opponent_tournament.csv
+
+Useful options:
+  --experiment=A|B|both
+  --games=630             (must be even and at least 630)
+  --iterations=100        (fixed simulations per candidate in A)
+  --threads=1
+  --likelihood=softmax|binary
+  --samples=2048
+  --inference-ms=1000
+  --temperature=12
+  --static-candidates=14
+  --likelihood-floor=0.0001
+  --lexicon=nwl23 --alphabet=english --data-dir=data
+
+Experiment A holds SmartBogowin's per-candidate simulation iteration count fixed for both players. Experiment B uses the normal 20-second SmartBogowin turn setting; inference time is included in the inference player's wall-clock budget. Quackle's pre-endgame/endgame delegates remain their existing algorithms and do not use the SmartBogowin opponent model.

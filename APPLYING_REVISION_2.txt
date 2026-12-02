@@ -1,0 +1,127 @@
+QUACKLE OPPONENT INFERENCE REVISION 2
+=====================================
+
+This update changes the inference path and the tournament harness. It was
+built and tested against the source archive supplied for this project.
+
+FILES TO REPLACE
+----------------
+CMakeLists.txt
+bogowinplayer.cpp
+opponentmodel.cpp
+opponentmodel.h
+test/CMakeLists.txt
+test/opponentmodel_test.cpp
+test/opponentmodel_tournament.cpp
+
+Extract this ZIP directly into the Quackle source root, preserving folders,
+and choose Replace existing files. Close Quackle before replacing files.
+
+WHAT CHANGED
+------------
+
+1. Time-budget handling
+   - The old candidate loop checked the deadline in batches of 16 candidates.
+   - It could then discard all completed likelihood work when the deadline was
+     reached.
+   - The new code checks before and after each candidate evaluation.
+   - Candidate evaluation order is randomized, and a normalized partial
+     posterior is retained after at least 32 candidate evaluations.
+   - If fewer than 32 (or all candidates when fewer than 32 exist) can be
+     evaluated, it explicitly records a time-budget fallback.
+   - A single kibitz call is not interruptible, so the 1-second limit is not a
+     hard real-time guarantee. The code can still overrun by the duration of
+     the candidate evaluation already in progress.
+
+2. Posterior support and accuracy diagnostics
+   - Enumerates all feasible multiset leaves with exact hypergeometric prior
+     weights when the combinatorial upper bound is at most 4096.
+   - Keeps Monte Carlo sampling for larger pools.
+   - Separately records actual-rack candidate support coverage, prior proposal
+     mass, whether the actual rack's likelihood was evaluated, posterior mass
+     over all known racks, and posterior mass conditional on evaluation.
+   - Actual hidden racks are diagnostics only and are never inserted into the
+     inferred posterior or used to set candidate weights.
+
+3. Softmax likelihood
+   - Previously, an observed move outside the static top-K list received the
+     same fixed likelihood floor for every candidate rack.
+   - The new softmax path directly scores that observed move for the
+     candidate rack and includes it in the choice denominator alongside the
+     static top-K alternatives.
+   - This keeps the evidence rack-dependent even when the observed move is
+     outside the top-K shortlist.
+   - The likelihood remains an approximation: the denominator is the top-K
+     alternatives plus the observed move, not every legal move.
+   - Binary static-best remains available for controlled comparison.
+
+4. Stronger tournament baseline
+   - The source has no player literally named "Strong Player".
+   - Its Championship Player is 66 seconds per turn; Five Minute Championship
+     Player is 300 seconds; Twenty Second Championship Player is 20 seconds.
+   - The tournament now defaults to Championship Player and accepts:
+       --opponent=championship
+       --opponent=five-minute
+       --opponent=twentysecond
+   - Experiment A uses the requested fixed iterations per candidate in the
+     main/midgame search. Experiment B gives both players the selected
+     category's per-turn time allowance; inference time counts against the
+     inference player's allowance.
+   - --quick-check permits a two-game, 1-second-per-turn smoke test only. It
+     is not statistical evidence and must not be reported as a strength result.
+
+BUILD AND TEST (Windows Command Prompt)
+---------------------------------------
+From the Quackle source root:
+
+  cmake --build quacker\build --config Release --target Quackle opponentmodel_unit_test opponentmodel_tournament --parallel 2
+  ctest --test-dir quacker\build\libquackle -C Release --output-on-failure
+
+Both commands must succeed before running a full experiment.
+
+SMOKE TEST (NOT A STRENGTH TEST)
+--------------------------------
+
+  quacker\build\test\Release\opponentmodel_tournament.exe --experiment=A --quick-check --games=2 --iterations=1 --threads=1 --seed=20261201 --data-dir=data --opponent=championship --csv=quick_check.csv
+
+FULL COMPARISON AGAINST CHAMPIONSHIP PLAYER (66s category)
+-----------------------------------------------------------
+Run softmax first:
+
+  quacker\build\test\Release\opponentmodel_tournament.exe --experiment=A --opponent=championship --games=630 --iterations=100 --threads=1 --seed=20261201 --data-dir=data --likelihood=softmax --temperature=12 --csv=championship_softmax_A.csv
+
+Then run the binary control with the same seed/settings and a different CSV:
+
+  quacker\build\test\Release\opponentmodel_tournament.exe --experiment=A --opponent=championship --games=630 --iterations=100 --threads=1 --seed=20261201 --data-dir=data --likelihood=binary --temperature=12 --csv=championship_binary_A.csv
+
+Experiment B uses the actual time budgets. It is substantially more expensive:
+
+  quacker\build\test\Release\opponentmodel_tournament.exe --experiment=B --opponent=championship --games=630 --threads=1 --seed=20261201 --data-dir=data --likelihood=softmax --temperature=12 --csv=championship_softmax_B.csv
+
+Run B only after reviewing A. The Five Minute category can be selected by
+replacing --opponent=championship with --opponent=five-minute; expect a much
+longer tournament.
+
+INTERPRETATION
+--------------
+A better posterior diagnostic does not by itself prove stronger play. Review:
+- inference win rate and average score difference;
+- paired block p-value and confidence interval;
+- time-budget stops versus actual time-budget fallbacks;
+- actual-rack candidate support coverage;
+- posterior mass over all known actual racks and conditional on evaluation;
+- actual-rack likelihood mean log score for informative moves.
+
+Compare softmax and binary on the same baseline category, seeds, and iteration
+settings. Since different inference models can lead to different game paths,
+this is a downstream tournament comparison, not a perfectly held-out
+likelihood-calibration experiment.
+
+VALIDATION PERFORMED FOR THIS REVISION
+--------------------------------------
+- Release CMake build succeeded in the available Linux environment.
+- opponentmodel_unit_test passed (1/1).
+- Headless tournament runner built and its --help output was checked.
+- A two-game, 1-second quick-check completed and produced a well-formed CSV.
+- No 630-game tournament against Championship Player was run here. Empirical
+  playing-strength superiority is therefore not established by this patch.
